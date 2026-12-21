@@ -91,6 +91,7 @@ _LOG_SECRET_QS_RE = re.compile(
     re.IGNORECASE,
 )
 _LOG_PREVIEW_RE = re.compile(r"(/__preview/)[^/\s\"']+")
+_ACCEPT_LANG_RU_RE = re.compile(r"^\s*(?:ru|be|kk)(?:$|[-_;,\s])", re.IGNORECASE)
 
 LOGIN_ASSETS: dict[str, tuple[str, str]] = {
     "/_umivo_login.css": ("_umivo_login.css", "text/css; charset=utf-8"),
@@ -227,12 +228,97 @@ def _read_cached_asset(asset_path: Path) -> bytes | None:
     return data
 
 
-@functools.lru_cache(maxsize=4)
-def _render_login_html(public_origin: str, billing_url: str) -> bytes:
+def _resolve_login_lang(query_str: str, cookie_header: str, accept_lang: str) -> tuple[str, bool]:
+    """Resolve login page language ('en' or 'ru') and whether `?lang=` was explicitly requested."""
+    if query_str:
+        qs = urllib.parse.parse_qs(query_str, keep_blank_values=False)
+        raw_q = (qs.get("lang") or [""])[0].strip().lower()
+        if raw_q in ("en", "ru"):
+            return raw_q, True
+    for part in (cookie_header or "").split(";"):
+        if "=" not in part:
+            continue
+        k, v = part.split("=", 1)
+        if k.strip() == "umivo_lang":
+            val = v.strip().lower()
+            if val in ("en", "ru"):
+                return val, False
+    if accept_lang and _ACCEPT_LANG_RU_RE.match(accept_lang):
+        return "ru", False
+    return "en", False
+
+
+def _lang_cookie_header(lang: str) -> str:
+    parts = [f"umivo_lang={lang}", "Path=/", "Max-Age=31536000", "SameSite=Lax"]
+    parsed = urllib.parse.urlsplit(UMIVO_PUBLIC_ORIGIN)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme == "https":
+        parts.append("Secure")
+    if host == "umivo.pro" or host.endswith(".umivo.pro"):
+        parts.append("Domain=.umivo.pro")
+    return "; ".join(parts)
+
+
+@functools.lru_cache(maxsize=8)
+def _render_login_html(public_origin: str, billing_url: str, lang: str = "en") -> bytes:
+    is_ru = lang == "ru"
+    html_lang = "ru" if is_ru else "en"
     google_start = f"/api/v1/auth/google/start?next={urllib.parse.quote(public_origin + '/', safe='')}"
     telegram_start = f"/subscriptions/?auth=telegram&return_to={urllib.parse.quote(public_origin + '/', safe='')}"
+    if is_ru:
+        t_title = "Umivo — Вход в рабочее пространство"
+        t_nav_aria = "Навигация"
+        t_nav_about = "О платформе"
+        t_nav_pricing = "Тарифы"
+        t_card_aria = "Вход в Umivo"
+        t_h1 = "Войдите в Umivo"
+        t_lede = "Ваше изолированное облачное рабочее пространство с моделями тарифа и квотами 5ч / 7д / месяц."
+        t_google = "Войти через Google"
+        t_telegram = "Войти через Telegram"
+        t_divider = "или по коду на email"
+        t_email_aria = "Электронная почта"
+        t_email_btn = "Получить код на почту"
+        t_otp_aria = "6 цифр из письма"
+        t_verify_btn = "Войти"
+        t_resend = "Отправить ещё раз"
+        t_reset = "Изменить почту"
+        t_foot_about = "О Umivo"
+        t_foot_pricing = "Тарифы"
+        t_foot_account = "Кабинет"
+        t_dl_mac = "Скачать macOS"
+        t_dl_win = "Скачать Windows"
+        t_dl_linux = "Скачать Linux"
+        t_lang_aria = "Язык"
+        en_curr = ""
+        ru_curr = ' aria-current="true"'
+    else:
+        t_title = "Umivo — Sign in to Workspace"
+        t_nav_aria = "Navigation"
+        t_nav_about = "About"
+        t_nav_pricing = "Pricing"
+        t_card_aria = "Sign in to Umivo"
+        t_h1 = "Sign in to Umivo"
+        t_lede = "Your isolated cloud workspace with frontier models and transparent 5h / 7d / monthly quotas."
+        t_google = "Continue with Google"
+        t_telegram = "Continue with Telegram"
+        t_divider = "or sign in with an email code"
+        t_email_aria = "Email address"
+        t_email_btn = "Send 6-digit code"
+        t_otp_aria = "6-digit code from email"
+        t_verify_btn = "Sign in"
+        t_resend = "Resend code"
+        t_reset = "Change email"
+        t_foot_about = "About Umivo"
+        t_foot_pricing = "Pricing"
+        t_foot_account = "Account"
+        t_dl_mac = "Download macOS"
+        t_dl_win = "Download Windows"
+        t_dl_linux = "Download Linux"
+        t_lang_aria = "Language"
+        en_curr = ' aria-current="true"'
+        ru_curr = ""
     return f"""<!doctype html>
-<html lang="ru">
+<html lang="{html_lang}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
@@ -242,28 +328,32 @@ def _render_login_html(public_origin: str, billing_url: str) -> bytes:
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Umivo">
-  <title>Umivo — Вход в рабочее пространство</title>
+  <title>{t_title}</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="stylesheet" href="/_umivo_login.css?v=20261221email1">
+  <link rel="stylesheet" href="/_umivo_login.css?v=20261222i18n1">
 </head>
 <body>
   <header class="topbar">
     <a class="brand-link" href="/land"><img src="/logo-on-dark.svg" alt="Umivo"></a>
-    <nav class="nav-links" aria-label="Навигация">
-      <a href="/land">О платформе</a>
-      <a href="{billing_url}">Тарифы</a>
+    <nav class="nav-links" aria-label="{t_nav_aria}">
+      <a href="/land">{t_nav_about}</a>
+      <a href="{billing_url}">{t_nav_pricing}</a>
       <a href="/api/v1/downloads/macos">macOS</a>
       <a href="/api/v1/downloads/windows">Windows</a>
       <a href="/api/v1/downloads/linux">Linux</a>
+      <div class="lang-switch" role="group" aria-label="{t_lang_aria}">
+        <a href="/?lang=en" class="lang-btn"{en_curr}>EN</a>
+        <a href="/?lang=ru" class="lang-btn"{ru_curr}>RU</a>
+      </div>
     </nav>
   </header>
   <main class="main">
-    <section class="card" aria-label="Вход в Umivo">
+    <section class="card" aria-label="{t_card_aria}">
       <div class="logo-center"><img src="/logo-on-dark.svg" alt="Umivo"></div>
-      <h1>Войдите в Umivo</h1>
-      <p class="lede">Ваше изолированное облачное рабочее пространство с моделями тарифа и квотами 5ч / 7д / месяц.</p>
+      <h1>{t_h1}</h1>
+      <p class="lede">{t_lede}</p>
       <div class="auth-providers">
         <a id="google-btn" class="btn btn-primary" href="{google_start}">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -272,50 +362,50 @@ def _render_login_html(public_origin: str, billing_url: str) -> bytes:
             <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
             <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
           </svg>
-          <span>Войти через Google</span>
+          <span>{t_google}</span>
         </a>
         <a id="telegram-btn" class="btn" href="{telegram_start}">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
             <circle cx="12" cy="12" r="10.5" fill="#2AABEE"/>
             <path fill="#ffffff" d="M16.95 7.56c.16-.72-.27-1.01-.75-.83L5.64 10.8c-.72.28-.71.68-.13.86l2.7.84 6.26-3.95c.3-.18.57-.08.34.12l-5.07 4.58-.2 2.86c.29 0 .41-.13.57-.29l1.36-1.32 2.83 2.09c.52.29.9.14 1.03-.48l1.62-8.55z"/>
           </svg>
-          <span>Войти через Telegram</span>
+          <span>{t_telegram}</span>
         </a>
       </div>
-      <div class="divider">или по коду на email</div>
+      <div class="divider">{t_divider}</div>
       <form id="email-form" class="email-form" autocomplete="on">
         <input id="email-input" class="text-input" type="email" name="email" inputmode="email" autocomplete="email"
-               placeholder="name@example.com" aria-label="Электронная почта" required>
-        <button id="email-btn" class="btn" type="submit">Получить код на почту</button>
+               placeholder="name@example.com" aria-label="{t_email_aria}" required>
+        <button id="email-btn" class="btn" type="submit">{t_email_btn}</button>
       </form>
       <form id="email-code-form" class="email-form" hidden novalidate>
         <input id="email-code-input" class="text-input otp-input" type="text" name="code" inputmode="numeric"
-               autocomplete="one-time-code" maxlength="6" pattern="[0-9]{{6}}" placeholder="000000" aria-label="6 цифр из письма" required>
-        <button id="email-verify-btn" class="btn btn-primary" type="submit">Войти</button>
+               autocomplete="one-time-code" maxlength="6" pattern="[0-9]{{6}}" placeholder="000000" aria-label="{t_otp_aria}" required>
+        <button id="email-verify-btn" class="btn btn-primary" type="submit">{t_verify_btn}</button>
         <div class="otp-actions">
-          <button id="email-resend-btn" class="btn-link" type="button">Отправить ещё раз</button>
-          <button id="email-reset-btn" class="btn-link" type="button">Изменить почту</button>
+          <button id="email-resend-btn" class="btn-link" type="button">{t_resend}</button>
+          <button id="email-reset-btn" class="btn-link" type="button">{t_reset}</button>
         </div>
       </form>
       <div id="auth-status" class="status" role="status" hidden></div>
       <div class="foot-links">
-        <a href="/land">О Umivo</a>
-        <a href="{billing_url}">Тарифы</a>
-        <a href="/account/">Кабинет</a>
-        <a href="/api/v1/downloads/macos">Скачать macOS</a>
-        <a href="/api/v1/downloads/windows">Скачать Windows</a>
-        <a href="/api/v1/downloads/linux">Скачать Linux</a>
+        <a href="/land">{t_foot_about}</a>
+        <a href="{billing_url}">{t_foot_pricing}</a>
+        <a href="/account/">{t_foot_account}</a>
+        <a href="/api/v1/downloads/macos">{t_dl_mac}</a>
+        <a href="/api/v1/downloads/windows">{t_dl_win}</a>
+        <a href="/api/v1/downloads/linux">{t_dl_linux}</a>
       </div>
     </section>
   </main>
-  <script src="/_umivo_login.js?v=20261221email1"></script>
+  <script src="/_umivo_login.js?v=20261222i18n1"></script>
 </body>
 </html>
 """.encode("utf-8")
 
 
-def _login_page_html() -> bytes:
-    return _render_login_html(UMIVO_PUBLIC_ORIGIN, BILLING_PUBLIC_URL)
+def _login_page_html(lang: str = "en") -> bytes:
+    return _render_login_html(UMIVO_PUBLIC_ORIGIN, BILLING_PUBLIC_URL, lang)
 
 
 @dataclass
@@ -2346,12 +2436,23 @@ class GatewayHandler(BaseHTTPRequestHandler):
         cookie_header = self.headers.get("Cookie") or ""
         identity = self.supervisor.verify_session(cookie_header)
         if identity is None:
+            lang, explicit_lang = _resolve_login_lang(
+                parsed.query, cookie_header, self.headers.get("Accept-Language") or "",
+            )
             if path.startswith(("/api/", "/__preview/", "/_umivo/")) or method not in ("GET", "HEAD"):
                 if method not in ("GET", "HEAD"):
                     self.close_connection = True
-                self._json(401, {"error": "Требуется вход в аккаунт Umivo.", "code": "unauthenticated"})
+                err_msg = "Sign in to Umivo required." if lang == "en" else "Требуется вход в аккаунт Umivo."
+                self._json(401, {"error": err_msg, "code": "unauthenticated"})
                 return
-            self._reply(200, _login_page_html(), "text/html; charset=utf-8", {"Content-Security-Policy": _LOGIN_CSP})
+            login_hdrs = {
+                "Content-Security-Policy": _LOGIN_CSP,
+                "Content-Language": lang,
+                "Vary": "Cookie, Accept-Language",
+            }
+            if explicit_lang:
+                login_hdrs["Set-Cookie"] = _lang_cookie_header(lang)
+            self._reply(200, _login_page_html(lang), "text/html; charset=utf-8", login_hdrs)
             return
 
         if method not in ("GET", "HEAD"):

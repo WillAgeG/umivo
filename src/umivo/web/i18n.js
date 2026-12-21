@@ -788,6 +788,25 @@
   const originals = new WeakMap();
   const lastApplied = new WeakMap();
   const lastAppliedAttr = new WeakMap();
+  const detectDefaultLanguage = () => {
+    try {
+      const m = /(?:^|;\s*)umivo_lang=(en|ru)(?:;|$)/i.exec(document.cookie || "");
+      if (m) return m[1].toLowerCase();
+    } catch { /* ignore */ }
+    if (document.querySelector('meta[name="umivo-cloud"]')) {
+      try {
+        const raw = (Array.isArray(navigator.languages) && navigator.languages[0]) || navigator.language || "";
+        const tag = String(raw).trim().toLowerCase();
+        if (/^(ru|be|kk)(?:$|-|_)/.test(tag)) return "ru";
+        if (/^zh(?:$|-|_)/.test(tag)) return "zh";
+        return "en";
+      } catch {
+        return "en";
+      }
+    }
+    return "ru";
+  };
+  window.umivoDetectLanguage = detectDefaultLanguage;
   const readInitialLanguage = () => {
     try {
       const raw = localStorage.getItem("umivo.appearance");
@@ -797,8 +816,8 @@
           return parsed.language;
         }
       }
-    } catch { /* default ru */ }
-    return "ru";
+    } catch { /* fallback below */ }
+    return detectDefaultLanguage();
   };
   let language = readInitialLanguage();
   document.documentElement.lang = language === "zh" ? "zh-CN" : language === "ru" ? "ru-RU" : "en";

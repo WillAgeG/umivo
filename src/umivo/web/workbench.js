@@ -8,7 +8,7 @@
     ["skills", "Skills", "技能管理"], ["appearance", "Appearance", "外观"],
     ["health", "About", "关于"], ["compaction", "Context", "上下文"], ["shortcuts", "Shortcuts", "快捷键"]];
   const prefs = recall("umivo.appearance", { language: "ru", languageChosen: false, font: "system", size: 14, density: "comfortable" });
-  if (!prefs.languageChosen) prefs.language = "ru";
+  if (!prefs.languageChosen) prefs.language = window.umivoDetectLanguage?.() || "ru";
   // The active language may change after the startup preferences were loaded.
   const tr = (en, zh, ru) => document.documentElement.lang === "zh-CN" ? zh || en
     : document.documentElement.lang === "ru-RU" ? ru || window.umivoTranslate?.(en) || en : en;
@@ -2878,7 +2878,12 @@
         ? document.documentElement.dataset.theme : "system";
       const change = (key, v) => {
         prefs[key] = v;
-        if (key === "language") prefs.languageChosen = true;
+        if (key === "language") {
+          prefs.languageChosen = true;
+          if ((v === "en" || v === "ru") && (location.hostname === "umivo.pro" || location.hostname.endsWith(".umivo.pro"))) {
+            document.cookie = `umivo_lang=${v}; Path=/; Domain=.umivo.pro; Max-Age=31536000; SameSite=Lax; Secure`;
+          }
+        }
         keep("umivo.appearance", prefs);
         applyAppearance();
       };

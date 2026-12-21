@@ -147,9 +147,35 @@ def test_unauthenticated_login_and_fail_closed(gateway_env):
     st, hdrs, body = _req(gw_port, "GET", "/")
     assert st == 200
     html = body.decode("utf-8")
-    assert "Войти через Google" in html
+    assert "Continue with Google" in html
     assert "/_umivo_login.js" in html
     assert "script-src 'self'" in hdrs.get("content-security-policy", "")
+    assert hdrs.get("content-language") == "en"
+    assert "Accept-Language" in hdrs.get("vary", "")
+
+    st, hdrs, body = _req(gw_port, "GET", "/", headers={"Accept-Language": "ru-RU,ru;q=0.9,en;q=0.8"})
+    assert st == 200
+    assert "Войти через Google" in body.decode("utf-8")
+    assert hdrs.get("content-language") == "ru"
+
+    st, hdrs, body = _req(gw_port, "GET", "/?lang=ru", headers={"Accept-Language": "en-US,en;q=0.9"})
+    assert st == 200
+    assert "Войти через Google" in body.decode("utf-8")
+    assert "umivo_lang=ru" in hdrs.get("set-cookie", "")
+
+    st, hdrs, body = _req(
+        gw_port, "GET", "/",
+        headers={"Accept-Language": "en-US,en;q=0.9", "Cookie": "umivo_lang=ru"},
+    )
+    assert st == 200
+    assert "Войти через Google" in body.decode("utf-8")
+
+    st, hdrs, body = _req(
+        gw_port, "GET", "/",
+        headers={"Accept-Language": "ru-RU,ru;q=0.9", "Cookie": "umivo_lang=en"},
+    )
+    assert st == 200
+    assert "Continue with Google" in body.decode("utf-8")
 
     st, _, body = _req(gw_port, "GET", "/api/state")
     assert st == 401
