@@ -14,8 +14,6 @@
 
 Most agent frameworks were designed around 2024-era models: rigid state machines, mandatory planning phases, 20+ brittle single-purpose wrappers, hardcoded 30-second command timeouts, and blind automatic context compaction. As frontier models improved, those crutches turned into cages—breaking KV-cache prefixes, forcing hundreds of polling calls, and overriding better strategies the model already knows.
 
-**Umivo** builds directly on the [Microsoft FreeHand](https://microsoft.github.io/FreeHand/) architecture (MIT License — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)) and extends it into a production multi-tenant systems harness with **zero-duplication container isolation**, **prompt-cache preservation**, **MCP Code Mode**, and **reproducible harness/latency/cache benchmarks**.
-
 ### Three Principles
 1. **Model owns strategy, execution, and memory.** A single **237-word unified English system prompt** ([`src/umivo/prompt.md`](src/umivo/prompt.md)) across all models. No forced planning loops, no progress nags, model-chosen timeouts (`1–86,400 s`), and an editable `transcript.json` with auto-compaction **off by default**.
 2. **Treat prompt-cache physics as a first-class systems constraint.** Unchanged prefixes stay byte-stable across turns and model switches; inline per-turn token/cache/cost/time metering lets the model reason about its own budget; adaptive cache keepalive preserves hot prefixes across long commands.
