@@ -1,0 +1,126 @@
+{
+  "name": "umivo-desktop",
+  "productName": "Umivo",
+  "desktopName": "pro.umivo.desktop",
+  "version": "0.4.9",
+  "description": "Umivo — локальный AI-агент для кода, файлов и задач.",
+  "homepage": "https://umivo.pro",
+  "license": "MIT",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "smoke": "node -e \"const {spawnSync}=require('node:child_process');process.exit(spawnSync(require('electron'),['.'],{stdio:'inherit',env:{...process.env,UMIVO_DESKTOP_SMOKE:'1'}}).status??1)\"",
+    "app": "npm run bundle:cli && node scripts/dev-app.js",
+    "dist": "npm run bundle:cli && electron-builder",
+    "bundle:cli": "node scripts/bundle-cli.js",
+    "bundle:cli:win": "node scripts/bundle-cli-win.js",
+    "test:build-deps": "node ../tests/desktop_build_dependencies.js",
+    "test:updates": "node ../tests/desktop_updates.js"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "pro.umivo.desktop",
+    "afterPack": "scripts/after-pack.js",
+    "afterSign": "scripts/notarize.js",
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://umivo.pro/api/v1/downloads/feed"
+      }
+    ],
+    "toolsets": {
+      "nsis": "1.2.1"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json",
+      "build/icon.png",
+      "build/icon.ico",
+      "recovery.js",
+      "notice.js",
+      "notice.html",
+      "notice-preload.js",
+      "notice-sound.js",
+      "build/icon-mac.png",
+      "core-overlay.js",
+      "updates.js"
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "build/icon-mac.png",
+      "artifactName": "Umivo-${version}-${arch}.${ext}",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "notarize": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "LSMinimumSystemVersion": "14.0",
+        "NSMicrophoneUsageDescription": "Umivo использует микрофон для голосового ввода сообщений."
+      }
+    },
+    "linux": {
+      "icon": "build/icons",
+      "syncDesktopName": true,
+      "category": "Development",
+      "maintainer": "Umivo",
+      "artifactName": "Umivo-${version}-${arch}.${ext}",
+      "target": [
+        "AppImage",
+        "deb",
+        "rpm"
+      ]
+    },
+    "win": {
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": true,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "differentialPackage": true,
+      "artifactName": "Umivo-Setup-${version}.${ext}"
+    },
+    "extraResources": [
+      {
+        "from": "runtime/umivo",
+        "to": "umivo",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2",
+    "js-yaml": "^4.3.2",
+    "semver": "^7.8.6"
+  },
+  "author": "Umivo",
+  "overrides": {
+    "minimatch@>=7 <11.0.1": "^11.0.10",
+    "tar@<=8.0.1": "^8.0.5"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "umivoUpdateChannel": "preview",
+  "umivoMacSigned": false
+}

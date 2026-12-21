@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ru-RU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0f0f11">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Umivo">
+<title>Umivo</title>
+<script src="/auth.js"></script>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/workbench.css">
+<link rel="stylesheet" href="/panels.css">
+<link rel="stylesheet" href="/file-icons.css">
+<script defer src="/pen.js"></script>
+<script defer src="/file-icons.js"></script>
+<script defer src="/md.js"></script>
+<script defer src="/timeline.js"></script>
+<script defer src="/state.js"></script>
+<script defer src="/i18n.ru.js"></script>
+<script defer src="/i18n.js"></script>
+<script defer src="/image-worker.js"></script>
+<script defer src="/app.js"></script>
+<script defer src="/suggestions.js"></script>
+<script defer src="/voice.js"></script>
+<script defer src="/workbench.js"></script>
+<script defer src="/terminal.js"></script>
+<script defer src="/panels.js"></script>
+</head>
+<body>
+<div id="app">
+  <aside id="side" aria-label="Сессии" data-i18n-aria-label="Sessions">
+    <div class="drag"></div>
+    <div class="brand">
+      <span class="logo">
+        <img class="on-light" src="logo-on-light.svg" alt="Umivo">
+        <img class="on-dark" src="logo-on-dark.svg" alt="Umivo">
+      </span>
+      <span class="brand-tools">
+        <button id="hide-side" class="icon" type="button" aria-label="Скрыть боковую панель" data-i18n-aria-label="Hide the sidebar"></button>
+      </span>
+    </div>
+    <nav class="primary-nav" aria-label="Навигация" data-i18n-aria-label="Navigation">
+      <button id="new" class="new" type="button" aria-current="page"><span data-i18n-src="New conversation">Новый диалог</span>
+        <kbd data-key="N"></kbd></button>
+      <button id="quick" class="nav-action" type="button" title="Быстрое переключение" data-i18n-title="Quick switcher"
+              aria-label="Быстрое переключение" data-i18n-aria-label="Quick switcher"></button>
+      <button id="inbox" class="nav-action" type="button" title="Активность: работающие, завершившиеся с ошибкой и непрочитанные диалоги"
+              data-i18n-title="Activity: running, failed and unread conversations"
+              aria-label="Активность" data-i18n-aria-label="Activity"><span data-i18n-src="Activity">Активность</span></button>
+    </nav>
+    <label class="find" hidden><span class="sr" data-i18n-src="Search sessions">Поиск сессий</span>
+      <input id="find" type="search" placeholder="Поиск сессий" data-i18n-placeholder="Search sessions" autocomplete="off" spellcheck="false">
+    </label>
+    <nav id="sessions" aria-label="Сессии" data-i18n-aria-label="Sessions">
+      <section id="pinned" aria-labelledby="pinned-heading" hidden>
+        <div class="side-head"><h2 id="pinned-heading" data-i18n-src="Pinned">Закреплено</h2></div>
+        <div id="pinned-list"></div>
+      </section>
+      <section id="conversations" aria-labelledby="conversations-heading">
+        <div class="side-head"><h2 id="conversations-heading" data-i18n-src="Conversations">Диалоги</h2>
+          <span class="side-tools">
+            <button id="new-conversation" class="icon" type="button" title="Новый диалог без проекта"
+                    data-i18n-title="New conversation without a project"
+                    aria-label="Новый диалог" data-i18n-aria-label="New conversation"></button>
+          </span>
+        </div>
+        <div id="conversation-list"></div>
+      </section>
+      <section id="projects" aria-labelledby="projects-heading">
+        <div class="side-head"><h2 id="projects-heading" data-i18n-src="Projects">Проекты</h2>
+          <span class="side-tools">
+            <button id="add-project" class="icon" type="button" title="Добавить проект: папка для работы"
+                    data-i18n-title="Add a project: a folder to work in"
+                    aria-label="Добавить проект" data-i18n-aria-label="Add a project"></button>
+          </span>
+        </div>
+        <div id="project-list"></div>
+      </section>
+      <div id="session-search" hidden></div>
+    </nav>
+    <footer class="side-foot">
+      <button id="settings" class="quiet" type="button"><span data-i18n-src="Settings">Настройки</span></button>
+      <span id="service-wrap" hidden>
+        <button id="service" class="quiet" type="button" aria-describedby="service-card"></button>
+        <div id="service-card" role="region" aria-label="Umivo" hidden></div>
+      </span>
+      <span id="about"></span>
+    </footer>
+  </aside>
+
+  <main>
+    <header id="head">
+      <button id="menu" class="icon" type="button" aria-label="Сессии" data-i18n-aria-label="Sessions"></button>
+      <div class="head-context">
+        <div class="head-meta">
+          <span id="crumb"></span>
+          <button id="head-connection" class="quiet" type="button" aria-haspopup="dialog" hidden></button>
+        </div>
+        <h1 id="title" title="Переименовать (Enter или F2)" data-i18n-title="Rename (Enter or F2)" tabindex="0" data-i18n-src="New conversation">Новый диалог</h1>
+      </div>
+      <div class="head-tools">
+        <button id="head-new" class="icon head-new" type="button" title="Новый диалог" data-i18n-title="New conversation"
+                aria-label="Новый диалог" data-i18n-aria-label="New conversation" hidden></button>
+        <button id="more" class="icon" type="button" title="Меню сессии" data-i18n-title="Session menu"
+                aria-label="Меню сессии" data-i18n-aria-label="Session menu"
+                aria-haspopup="menu" disabled></button>
+      </div>
+    </header>
+
+    <div id="renewal-banner" class="renewal-banner" role="status" hidden></div>
+
+    <div id="findbar" role="search" hidden>
+      <input id="findtext" type="search" placeholder="Найти в этом диалоге" data-i18n-placeholder="Find in this conversation"
+             aria-label="Найти в этом диалоге" data-i18n-aria-label="Find in this conversation"
+             autocomplete="off" spellcheck="false">
+      <span id="findcount"></span>
+      <button id="findprev" class="icon" type="button" aria-label="Предыдущее совпадение" data-i18n-aria-label="Previous match">↑</button>
+      <button id="findnext" class="icon" type="button" aria-label="Следующее совпадение" data-i18n-aria-label="Next match">↓</button>
+      <button id="findclose" class="icon" type="button" aria-label="Закрыть" data-i18n-aria-label="Close">✕</button>
+    </div>
+    <!-- not a live region: a reply streams into it a few words at a time; #announce says when it is done -->
+    <div id="log"></div>
+    <div id="announce" class="sr" role="status" aria-live="polite"></div>
+    <div id="dock">
+      <button id="latest" class="chip" type="button" hidden data-i18n-src="Back to latest ↓">К последнему ↓</button>
+      <section id="outbox" aria-label="Ожидающие сообщения" data-i18n-aria-label="Waiting messages" hidden></section>
+      <div id="notice" hidden></div>
+      <div id="popup" class="menu" role="listbox" aria-label="Подсказки" data-i18n-aria-label="Suggestions" hidden></div>
+      <form id="composer" autocomplete="off">
+        <div id="thumbs" hidden></div>
+        <div id="input-wrap">
+          <div id="voice-mirror" aria-hidden="true" hidden></div>
+          <textarea id="input" rows="1" placeholder="Спросите что угодно или опишите задачу" data-i18n-placeholder="Ask anything, or describe a task"
+                    aria-label="Сообщение модели" data-i18n-aria-label="Message to the model"
+                    autofocus></textarea>
+          <div id="next-question" role="note" aria-label="Предлагаемое следующее сообщение" data-i18n-aria-label="Suggested next message" hidden>
+            <span id="next-question-text"></span><kbd aria-hidden="true">Tab</kbd>
+          </div>
+        </div>
+        <div class="bar">
+          <button id="attach" class="icon" type="button" title="Добавьте изображения или файлы (или вставьте, или перетащите сюда)"
+                  data-i18n-title="Add images or files (or paste, or drop them here)"
+                  aria-label="Прикрепить изображения или файлы" data-i18n-aria-label="Attach images or files"></button>
+          <span class="grow"></span>
+          <button id="model" class="chip" type="button" title="Модель и уровень рассуждений" data-i18n-title="Model and reasoning effort" hidden></button>
+          <button id="perm-btn" class="chip perm-chip" type="button" title="Локальные разрешения команд"
+                  data-i18n-title="Local command permissions"
+                  aria-haspopup="menu" aria-expanded="false"></button>
+          <button id="mic" class="round-mic" type="button" title="Голосовой ввод" data-i18n-title="Voice input"
+                  aria-label="Голосовой ввод" data-i18n-aria-label="Voice input" aria-pressed="false"></button>
+          <button id="send" class="round" type="submit" title="Отправить (Enter)" data-i18n-title="Send (Enter)"></button>
+        </div>
+      </form>
+      <div id="hint"></div>
+    </div>
+  </main>
+
+  <div id="scrim"></div>
+  <aside id="drawer" hidden aria-label="Детали" data-i18n-aria-label="Details">
+    <header><h2 id="drawer-title"></h2><span id="drawer-tools"></span>
+      <button id="drawer-close" class="icon" type="button" aria-label="Закрыть" data-i18n-aria-label="Close"></button></header>
+    <div id="drawer-body"></div>
+  </aside>
+</div>
+
+<dialog id="dialog" tabindex="-1"></dialog>
+<div id="toasts" aria-live="polite"></div>
+<input id="file" type="file" multiple hidden>
+</body>
+</html>

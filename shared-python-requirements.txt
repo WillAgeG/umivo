@@ -1,0 +1,32 @@
+# Curated shared read-only Python libraries pre-installed into the common Umivo cloud image.
+# All per-user worker containers inherit these packages read-only (zero per-user disk duplication),
+# while user-installed delta packages go strictly into each user's isolated overlay venv (`$USER_ROOT/env/py`).
+#
+# Curated from production usage telemetry on AWS EC2 (`/srv/umivo/workspaces/users`) and common workflows:
+# Data & Scientific
+numpy
+pandas
+scipy
+matplotlib
+
+# Images & Documents / Office / PDF
+Pillow
+openpyxl
+xlsxwriter
+xlrd
+python-docx
+python-pptx
+pypdf
+reportlab
+
+# HTTP, Scraping & Structured Formats
+requests
+beautifulsoup4
+lxml
+PyYAML
+tabulate
+tqdm
+
+# Browser Automation & System Utilities
+playwright
+psutil

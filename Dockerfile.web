@@ -1,0 +1,189 @@
+# Umivo Web (Umivo Cloud Multi-Tenant)
+# Architecture:
+#   Shared Read-Only Base Image (stored ONCE on host, kernel ReadonlyRootfs=true in user workers):
+#     ├── Python 3.12 + curated popular libraries (/usr/local/lib/python3.12/site-packages)
+#     ├── Node.js 22 LTS + npm + npx (/usr/local/bin/node, /usr/local/lib/node_modules)
+#     ├── uv (Rust Python package manager, /usr/local/bin/uv)
+#     ├── Git + ripgrep + jq + LibreOffice + Poppler
+#     └── Headless Chromium (/opt/ms-playwright)
+#   Per-User Isolated Writable Layer (mounted per user):
+#     └── /srv/umivo/workspaces/users/<uid>/{workspace,home,tmp,env/{py,npm}} + /cache
+
+FROM node:22-slim AS node-runtime
+FROM ghcr.io/astral-sh/uv:latest AS uv-bin
+
+FROM python:3.12-slim AS shared-base
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright \
+    UMIVO_SHARED_MANIFEST=/opt/umivo-shared/manifest.json
+
+# 1. Shared system developer tools + Git + headless LibreOffice/Poppler for document previews
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        bash \
+        ca-certificates \
+        curl \
+        fontconfig \
+        fonts-crosextra-caladea \
+        fonts-crosextra-carlito \
+        fonts-dejavu-core \
+        fonts-liberation \
+        git \
+        jq \
+        libreoffice-calc-nogui \
+        libreoffice-impress-nogui \
+        libreoffice-writer-nogui \
+        openssh-client \
+        poppler-utils \
+        ripgrep \
+        util-linux \
+    && fc-cache -f \
+    && rm -rf /var/lib/apt/lists/*
+
+# 2. Shared Node.js 22 LTS runtime (npm / npx) + Rust `uv` binary (read-only for workers)
+COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=node-runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
+COPY --from=node-runtime /usr/local/include/node /usr/local/include/node
+COPY --from=uv-bin /uv /uvx /usr/local/bin/
+RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && ln -sf /usr/local/lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack \
+    && chmod 0755 /usr/local/bin/node /usr/local/bin/uv /usr/local/bin/uvx \
+    && chmod -R a+rX /usr/local/lib/node_modules \
+    && node --version && npm --version && uv --version && git --version
+
+# 3. Shared read-only popular Python libraries + Chromium (cached across all Umivo app code deploys)
+COPY shared-python-requirements.txt /opt/umivo-shared/requirements.txt
+RUN uv pip install --system --no-cache -r /opt/umivo-shared/requirements.txt \
+    && playwright install-deps chromium \
+    && playwright install chromium \
+    && chmod -R a-w,a+rX /opt/ms-playwright \
+    && rm -rf /var/lib/apt/lists/* /root/.cache
+
+# 4. Umivo application layer (fast rebuilds — reuses all cached shared-base layers above)
+WORKDIR /app
+
+COPY pyproject.toml README.md LICENSE THIRD_PARTY_NOTICES.md ./
+COPY src ./src
+
+RUN pip install --no-cache-dir . \
+    && python3 - <<'PY'
+import importlib.metadata as md
+import json, os, pathlib, re, shutil, subprocess, sys
+
+def cmd_ver(cmd):
+    try:
+        return subprocess.check_output(cmd, text=True, stderr=subprocess.STDOUT, timeout=10).strip().splitlines()[0]
+    except Exception:
+        return None
+
+def dir_bytes(path):
+    p = pathlib.Path(path)
+    if not p.exists():
+        return 0
+    total = 0
+    for root, _dirs, files in os.walk(p):
+        for fn in files:
+            try:
+                st = os.lstat(os.path.join(root, fn))
+                if not os.path.islink(os.path.join(root, fn)):
+                    total += st.st_size
+            except OSError:
+                pass
+    return total
+
+req_path = pathlib.Path("/opt/umivo-shared/requirements.txt")
+curated = []
+for raw in req_path.read_text(encoding="utf-8").splitlines():
+    line = raw.split("#", 1)[0].strip()
+    if line:
+        curated.append(re.split(r"[<>=!~;\[\s]", line, 1)[0].strip())
+
+all_dists = {}
+for dist in md.distributions():
+    name = (dist.metadata.get("Name") or "").strip()
+    if name:
+        all_dists[name.lower().replace("_", "-")] = (name, dist.version)
+
+shared_curated = {}
+for name in curated:
+    key = name.lower().replace("_", "-")
+    if key in all_dists:
+        shared_curated[all_dists[key][0]] = all_dists[key][1]
+
+site_dir = pathlib.Path(f"/usr/local/lib/python{sys.version_info[0]}.{sys.version_info[1]}/site-packages")
+pw_dir = pathlib.Path("/opt/ms-playwright")
+manifest = {
+    "schema_version": 1,
+    "readonly_shared": True,
+    "python_version": f"{sys.version_info[0]}.{sys.version_info[1]}.{sys.version_info[2]}",
+    "python_site_packages": str(site_dir),
+    "node_version": cmd_ver(["node", "--version"]),
+    "npm_version": cmd_ver(["npm", "--version"]),
+    "git_version": cmd_ver(["git", "--version"]),
+    "uv_version": cmd_ver(["uv", "--version"]),
+    "chromium_installed": pw_dir.is_dir() and any(pw_dir.glob("chromium*")),
+    "playwright_browsers_path": str(pw_dir),
+    "curated_packages": shared_curated,
+    "all_shared_packages": sorted(all_dists.keys()),
+    "total_shared_packages": len(all_dists),
+    "shared_site_bytes": dir_bytes(site_dir),
+    "chromium_bytes": dir_bytes(pw_dir),
+    "node_modules_bytes": dir_bytes("/usr/local/lib/node_modules"),
+}
+out = pathlib.Path("/opt/umivo-shared/manifest.json")
+out.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+os.chmod(out, 0o444)
+print(f"Generated {out}: {len(shared_curated)} curated, {len(all_dists)} total shared Python packages")
+PY
+
+# Ensure shared runtime directories are world-readable and non-writable by non-root user UIDs.
+# Also install /etc/profile.d/umivo-user-env.sh so `bash -lc` login shells keep the per-user
+# isolated Python/npm overlay ahead of /usr/local/bin after /etc/profile resets PATH.
+RUN cat <<'EOF' > /etc/profile.d/umivo-user-env.sh
+if [ -n "${UMIVO_USER_ENV_DIR:-}" ]; then
+  _umivo_prepend=""
+  if [ -d "${UMIVO_USER_ENV_DIR}/py/bin" ]; then
+    _umivo_prepend="${UMIVO_USER_ENV_DIR}/py/bin"
+    export VIRTUAL_ENV="${UMIVO_USER_ENV_DIR}/py"
+    export UMIVO_PYTHON="${UMIVO_USER_ENV_DIR}/py/bin/python3"
+  fi
+  if [ -d "${UMIVO_USER_ENV_DIR}/npm/bin" ]; then
+    _umivo_prepend="${_umivo_prepend:+${_umivo_prepend}:}${UMIVO_USER_ENV_DIR}/npm/bin"
+    export NPM_CONFIG_PREFIX="${UMIVO_USER_ENV_DIR}/npm"
+  fi
+  if [ -n "${HOME:-}" ] && [ -d "${HOME}/.local/bin" ]; then
+    _umivo_prepend="${_umivo_prepend:+${_umivo_prepend}:}${HOME}/.local/bin"
+  fi
+  if [ -n "$_umivo_prepend" ]; then
+    PATH="${_umivo_prepend}:${PATH}"
+    export PATH
+  fi
+  unset _umivo_prepend
+fi
+EOF
+RUN chmod 0644 /etc/profile.d/umivo-user-env.sh \
+    && chmod -R a+rX /opt/umivo-shared /usr/local/lib/python3.12/site-packages \
+    && chmod a-w /opt/umivo-shared /opt/umivo-shared/requirements.txt /opt/umivo-shared/manifest.json \
+    && mkdir -p /srv/umivo/workspaces/users /srv/umivo/workspaces/caches /cache \
+    && chmod 0711 /srv/umivo/workspaces /srv/umivo/workspaces/users /srv/umivo/workspaces/caches \
+    && chmod 0777 /cache
+
+ENV PORT=8000 \
+    UMIVO_CLOUD_DATA_DIR=/srv/umivo/workspaces \
+    UMIVO_API_INTERNAL_URL=http://umivo-api.internal:8080 \
+    UMIVO_PUBLIC_ORIGIN=https://umivo.pro \
+    BILLING_PUBLIC_URL=https://billing.umivo.pro/
+
+EXPOSE 8000
+
+# The gateway and per-user workers share an image. Only the gateway serves /alive.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
+    CMD if grep -Fq 'umivo.web_worker' /proc/1/cmdline; then \
+          port=$(tr '\000' '\n' </proc/1/cmdline | awk '$0=="--port" {getline; print; exit}'); \
+          curl -fsS -o /dev/null "http://127.0.0.1:${port}/"; \
+        else curl -fsS -o /dev/null "http://127.0.0.1:${PORT}/alive"; fi
+
+CMD ["python3", "-m", "umivo.web_gateway"]

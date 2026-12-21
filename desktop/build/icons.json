@@ -1,0 +1,10 @@
+{
+  "sha256": {
+    "src/umivo/web/favicon.svg": "e96732516376ce1e24d06d69b4a87474f872d41833c0d5ad01099027aaf6a5ce",
+    "desktop/build/icon.png": "e6fb65b03b207118c045d3e588a8d09fc536fb65446539cf78641d49ce0f08ab",
+    "desktop/build/icon-mac.png": "5b609dd1c091b52b51420a6c52f008465c52fcbc14db70b270508ee515e0bca2",
+    "desktop/build/icon.ico": "0ae4414b83d5fd85ab248ade11f66e15ee22f2fe1751f38a5158660158feed26"
+  },
+  "size": 1024,
+  "mac_tile": 824
+}

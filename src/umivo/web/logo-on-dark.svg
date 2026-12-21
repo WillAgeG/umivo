@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 48" fill="none">
+  <g transform="translate(4 6) scale(0.5625)">
+    <path fill="#F5F5F2" d="M 32.00 3.00 C 33.44 3.00 33.81 5.44 33.88 5.81 C 36.19 17.53 46.47 27.81 58.19 30.12 C 58.56 30.19 61.00 30.56 61.00 32.00 C 61.00 33.44 58.56 33.81 58.19 33.88 C 46.47 36.19 36.19 46.47 33.88 58.19 C 33.81 58.56 33.44 61.00 32.00 61.00 C 30.56 61.00 30.19 58.56 30.12 58.19 C 27.81 46.47 17.53 36.19 5.81 33.88 C 5.44 33.81 3.00 33.44 3.00 32.00 C 3.00 30.56 5.44 30.19 5.81 30.12 C 17.53 27.81 27.81 17.53 30.12 5.81 C 30.19 5.44 30.56 3.00 32.00 3.00 Z"/>
+  </g>
+  <text x="50" y="34" fill="#F5F5F2" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', system-ui, sans-serif" font-size="31" font-weight="700" letter-spacing="-0.8">Umivo</text>
+</svg>

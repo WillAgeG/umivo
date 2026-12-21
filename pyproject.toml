@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "umivo"
+dynamic = ["version"]
+description = "Umivo — AI-агент и облачное/десктопное рабочее пространство для кода, файлов и задач."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{ name = "Umivo" }]
+keywords = ["agent", "coding-agent", "llm", "cli", "umivo"]
+requires-python = ">=3.10"
+dependencies = [
+    "prompt_toolkit>=3.0.43",
+    "rich>=13.7",
+    "markdown-it-py>=4.1",
+    "anthropic>=1.13,<2",
+    "pillow>=12.3",
+    "playwright>=1.50",
+    "av>=16",
+]
+
+[project.urls]
+Homepage = "https://umivo.pro"
+
+[project.scripts]
+umivo = "umivo.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pyflakes>=3"]
+browser = ["playwright>=1.50"]
+copilot = ["microsoft-copilot-sdk==2.0.6; python_version >= '3.11'"]
+vertex = ["google-auth[requests]>=2,<3"]
+
+[tool.setuptools.dynamic]
+version = { attr = "umivo.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+umivo = ["prompt.md", "model-icons.json", "model-icons.LICENSE", "model-metadata.json", "runtime/*.sh", "web/*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
+markers = ["browser: requires a real Chrome/Chromium process"]
