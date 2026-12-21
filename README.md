@@ -183,4 +183,4 @@ docker build -f Dockerfile.web -t umivo-web:latest .
 
 ## License & Attribution
 
-MIT License — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Core minimal-harness design builds on [Microsoft FreeHand](https://microsoft.github.io/FreeHand/).
+MIT License — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
