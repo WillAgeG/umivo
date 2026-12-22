@@ -1086,3 +1086,45 @@ def test_shared_readonly_base_and_isolated_user_overlay_env(tmp_path: Path, monk
         # User's unique non-shared package MUST remain completely untouched!
         assert (fake_users / "u1" / "home" / ".local" / "lib" / "python3.12" / "site-packages" / "custom_pkg.py").is_file()
 
+
+def test_limits_cache_invalidates_when_reset_window_expires(monkeypatch):
+    from umivo import limits
+
+    calls = 0
+    fake_now = [1_800_000_000.0]
+
+    def fake_reader():
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return {
+                "state": "ok",
+                "service": "Umivo",
+                "windows": [{"id": "primary", "minutes": 300, "used_percent": 100.0, "resets_at": fake_now[0] + 10.0}],
+            }
+        return {
+            "state": "ok",
+            "service": "Umivo",
+            "windows": [{"id": "primary", "minutes": 300, "used_percent": 96.0, "resets_at": fake_now[0] + 600.0}],
+        }
+
+    limits.clear_cache("umivo")
+    monkeypatch.setitem(limits.READERS, "umivo", fake_reader)
+    monkeypatch.setattr(limits.time, "time", lambda: fake_now[0])
+    try:
+        r1 = limits.read("umivo", fresh=False)
+        assert r1["windows"][0]["used_percent"] == 100.0 and calls == 1
+
+        # 5s later (still before resets_at): served from 60s cache
+        fake_now[0] += 5.0
+        r2 = limits.read("umivo", fresh=False)
+        assert r2["windows"][0]["used_percent"] == 100.0 and calls == 1
+
+        # 12s after first fetch (past resets_at, still inside 60s CACHE_S): MUST invalidate and refetch!
+        fake_now[0] += 7.0
+        r3 = limits.read("umivo", fresh=False)
+        assert r3["windows"][0]["used_percent"] == 96.0 and calls == 2
+    finally:
+        limits.clear_cache("umivo")
+
+

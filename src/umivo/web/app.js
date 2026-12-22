@@ -3421,7 +3421,10 @@ function limitName(w) {
     : w.minutes ? `${Math.round(w.minutes / 60)}h limit` : "Limit";
 }
 function resetsIn(t) {
-  const mins = Math.max(0, Math.round((t * 1000 - Date.now()) / 60000)), d = Math.floor(mins / 1440);
+  if (!Number.isFinite(t) || t <= 0) return "";
+  const diffMs = t * 1000 - Date.now();
+  if (diffMs <= 0) return "Updating limits…";
+  const mins = Math.max(1, Math.ceil(diffMs / 60000)), d = Math.floor(mins / 1440);
   const h = Math.floor(mins % 1440 / 60), m = mins % 60;
   return `Resets in ${d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`}`;
 }
@@ -3749,10 +3752,11 @@ function paintService() {
   const hasCard = windows.length > 0 || busy || unavailable || showCloudLinks;
   card.hidden = !hasCard;
   const lang = document.documentElement.lang || "ru-RU";
+  const resetLabels = windows.map((w) => (w.resets_at ? resetsIn(w.resets_at) : ""));
   const cardKey = JSON.stringify([
     effectiveName, item?.plan, item?.plan_code || "", item?.active_multiplier || 1,
     item?.boost_until || null, item?.quota_double || null, item?.renewal || null,
-    windows, busy, stale, unavailable, showCloudLinks, lang
+    windows, resetLabels, busy, stale, unavailable, showCloudLinks, lang
   ]);
   if (!hasCard || cardKey === serviceLimits.cardKey) {
     if (!hasCard) {
@@ -3769,6 +3773,8 @@ function paintService() {
     const keepHoverOpen = () => {
       clearTimeout(serviceCardHideTimer);
       wrap?.classList.add("is-hover");
+      const target = serviceLimits.name || (window.umivoCloud ? "Umivo" : "");
+      if (target) drawService(target, true, false);
     };
     const scheduleHoverClose = () => {
       clearTimeout(serviceCardHideTimer);
@@ -3937,11 +3943,26 @@ function paintService() {
 }
 const LIMITS_CACHE_KEY = "umivo.limitsCache";
 const LIMITS_RETRY_DELAY = 15000;
+const LIMITS_EXPIRED_RETRY_DELAY = 5000;
+const LIMITS_LOW_POLL_MS = 30000;
+const LIMITS_BG_POLL_MS = 60000;
 let limitsCacheMem = null, limitsFlight = null, limitsAttemptedAt = null, limitsFailed = false;
 let limitsPendingFresh = false, limitsRefreshOnReturn = false;
 
 function hasQuotaWindows(item) {
   return item?.state === "ok" && Array.isArray(item.windows) && item.windows.length > 0;
+}
+function hasExpiredLimitWindow(entry, now = Date.now()) {
+  if (!entry || !Array.isArray(entry.items)) return false;
+  return entry.items.some((item) => hasQuotaWindows(item) && item.windows.some((w) =>
+    Number.isFinite(w?.resets_at) && w.resets_at > 0 && w.resets_at * 1000 <= now
+  ));
+}
+function hasLowLimitWindow(entry) {
+  if (!entry || !Array.isArray(entry.items)) return false;
+  return entry.items.some((item) => hasQuotaWindows(item) && item.windows.some((w) =>
+    Number(w?.used_percent || 0) >= 80
+  ));
 }
 function isUmivoQuotaService(name) {
   return name === "Umivo" || (!name && Boolean(window.umivoCloud));
@@ -4068,10 +4089,13 @@ function drawService(name, fresh = false, forceFresh = false) {
   const changed = name !== serviceLimits.name;
   serviceLimits.name = name;
   const now = Date.now();
+  const cached = readCachedLimits();
+  const expired = hasExpiredLimitWindow(cached, now);
   const due = limitsAttemptedAt === null || now - limitsAttemptedAt >= LIMITS_RETRY_DELAY;
+  const expiredDue = expired && (limitsAttemptedAt === null || now - limitsAttemptedAt >= LIMITS_EXPIRED_RETRY_DELAY);
   const effectiveName = name || (window.umivoCloud ? "Umivo" : "");
-  if (effectiveName && ((changed && limitsAttemptedAt === null) || forceFresh || (fresh && due))) {
-    void refreshLimits(fresh || forceFresh);
+  if (effectiveName && ((changed && limitsAttemptedAt === null) || forceFresh || expiredDue || (fresh && due))) {
+    void refreshLimits(fresh || forceFresh || expiredDue);
   } else {
     paintService();
   }
@@ -9862,8 +9886,23 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 window.addEventListener("focus", () => {
-  if (limitsRefreshOnReturn) refreshLimitsOnReturn();
+  refreshLimitsOnReturn();
 });
+window.setInterval(() => {
+  if (document.hidden) return;
+  const targetService = serviceLimits.name || (window.umivoCloud ? "Umivo" : "");
+  if (!targetService) return;
+  const now = Date.now();
+  const cached = readCachedLimits();
+  const age = cached?.at ? (now - cached.at) : Infinity;
+  const expired = hasExpiredLimitWindow(cached, now);
+  const low = hasLowLimitWindow(cached);
+  if (expired || (low && age >= LIMITS_LOW_POLL_MS) || age >= LIMITS_BG_POLL_MS) {
+    drawService(targetService, true, false);
+  } else {
+    paintService();
+  }
+}, 30000);
 
 // A session's address pasted into a tab that has the page open, or Back and Forward, change the hash: that session
 // opens. (The page's own pushState fires no hashchange.)

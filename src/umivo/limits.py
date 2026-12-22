@@ -204,6 +204,19 @@ def install(service: str) -> dict[str, Any]:
     return result
 
 
+_EXPIRED_MIN_AGE_S = 5.0
+
+
+def _has_expired_window(value: dict[str, Any], now: float) -> bool:
+    windows = value.get("windows")
+    if not isinstance(windows, list):
+        return False
+    return any(
+        isinstance(w, dict) and isinstance(w.get("resets_at"), (int, float)) and 0 < float(w["resets_at"]) <= now
+        for w in windows
+    )
+
+
 def read(service: str, fresh: bool = False) -> dict[str, Any] | None:
     """The limits of one service, or None when nothing can report them. Cached for a minute unless *fresh*."""
     reader = READERS.get(service)
@@ -213,7 +226,8 @@ def read(service: str, fresh: bool = False) -> dict[str, Any] | None:
     with _lock:
         hit = _cache.get(service)
         if hit and not fresh and now - hit[0] < CACHE_S:
-            return hit[1]
+            if not (_has_expired_window(hit[1], now) and now - hit[0] >= _EXPIRED_MIN_AGE_S):
+                return hit[1]
     try:
         raw = reader()
     except Exception as exc:  # a network/TLS reader must not erase a useful snapshot
