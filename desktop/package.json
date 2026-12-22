@@ -2,7 +2,7 @@
   "name": "umivo-desktop",
   "productName": "Umivo",
   "desktopName": "pro.umivo.desktop",
-  "version": "0.4.9",
+  "version": "0.4.10",
   "description": "Umivo — локальный AI-агент для кода, файлов и задач.",
   "homepage": "https://umivo.pro",
   "license": "MIT",

@@ -92,7 +92,7 @@ StreamFailure, StreamInterrupted = _providers.StreamFailure, _providers.StreamIn
 read_stream = _providers.read_stream
 image_mime = _providers.image_mime
 
-VERSION = "0.4.9"
+VERSION = "0.4.10"
 H = Path(os.environ.get("UMIVO_SESSION", "/umivo"))
 RUNTIME_DIR = Path(__file__).resolve().parent
 RETRY_DELAY_S = 0.2
